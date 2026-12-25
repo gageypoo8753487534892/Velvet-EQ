@@ -1,0 +1,52 @@
+name: Build and publish Velvet EQ
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+
+      - name: Extract source
+        run: unzip -o Velvet-EQ-v39-source.zip -d velvet
+
+      - name: Build signed APK
+        env:
+          VELVET_KEYSTORE_BASE64: ${{ secrets.VELVET_KEYSTORE_BASE64 }}
+          VELVET_KEY_PASSWORD: ${{ secrets.VELVET_KEY_PASSWORD }}
+        run: |
+          export VELVET_KEYSTORE="$RUNNER_TEMP/velvet.p12"
+          printf '%s' "$VELVET_KEYSTORE_BASE64" | base64 --decode > "$VELVET_KEYSTORE"
+          chmod 600 "$VELVET_KEYSTORE"
+          cd velvet
+          bash build.sh 39
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Velvet-EQ
+          path: velvet/build/Velvet-EQ.apk
+
+      - name: Publish update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v39 velvet/build/Velvet-EQ.apk --title "Velvet EQ 1.0.3" --notes "Redesigned updater, live changelogs, download statistics and improved update animations."
+
+      - name: Clean up
+        if: always()
+        run: rm -f "$RUNNER_TEMP/velvet.p12"
