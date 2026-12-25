@@ -27,14 +27,26 @@ jobs:
       - name: Extract source
         run: unzip -o Velvet-EQ-v39-source.zip -d velvet
 
-      - name: Build signed APK
+      - name: Verify signing key
         env:
           VELVET_KEYSTORE_BASE64: ${{ secrets.VELVET_KEYSTORE_BASE64 }}
           VELVET_KEY_PASSWORD: ${{ secrets.VELVET_KEY_PASSWORD }}
         run: |
+          set -euo pipefail
           export VELVET_KEYSTORE="$RUNNER_TEMP/velvet.p12"
           printf '%s' "$VELVET_KEYSTORE_BASE64" | base64 --decode > "$VELVET_KEYSTORE"
           chmod 600 "$VELVET_KEYSTORE"
+          echo "Checking keystore checksum..."
+          sha256sum "$VELVET_KEYSTORE"
+          echo "Checking keystore password..."
+          keytool -list -storetype PKCS12 -keystore "$VELVET_KEYSTORE" -storepass:env VELVET_KEY_PASSWORD
+          echo "Keystore verification successful"
+
+      - name: Build signed APK
+        env:
+          VELVET_KEY_PASSWORD: ${{ secrets.VELVET_KEY_PASSWORD }}
+        run: |
+          export VELVET_KEYSTORE="$RUNNER_TEMP/velvet.p12"
           cd velvet
           bash build.sh 39
 
